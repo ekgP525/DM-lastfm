@@ -38,7 +38,7 @@ src/lastfm_rec/
   models/
     base.py            Recommender 인터페이스(fit, score, recommend)
     baselines.py       인기도 순, 무작위
-    stubs.py           ItemCF(구현 완료), MinHashLSH(구현 완료), RWR (구현 예정), MF (구현 완료)
+    stubs.py           ItemCF, MinHashLSH, RWR, MF, P3(P3α / RP3β baseline)
 tests/                 분할·leakage·지표 단위 테스트
 data/raw/              원본 데이터(커밋하지 않음)
 results/               실행 결과(커밋하지 않음)
@@ -89,7 +89,8 @@ python scripts/download_data.py   # data/raw/hetrec2011-lastfm-2k/, data/raw/ACC
 
 - RWR은 teleport 집합이 사용자 한 명인 Personalized PageRank와 같은 식
 - 인기도 보정(점수 ÷ (학습 청취자 수 + 1)^β)과 그래프 변형 G1~G3는 RWR의 변형·ablation이며 별도 알고리즘이 아님
-- Baseline: 인기도 순, 무작위
+- Baseline: 인기도 순, 무작위, P3α / RP3β [2][3]
+- P3α / RP3β: 같은 이분 그래프에서 사용자 → 아티스트 → 사용자 → 아티스트 3걸음 전이확률로 점수. 전이확률은 (w / 합)^α, RP3β는 점수를 (학습 청취자 수 + 1)^β로 나눔(RWR 보정과 같은 방식). [2] 2.2절 정의를 따르고, 원 구현의 아이템 이웃 top-K 자르기는 하지 않음. 인기도 보정 RWR과 비교하는 강한 baseline이며 별도 알고리즘으로 세지 않음
 - MinHash-LSH는 아티스트의 학습 청취자 집합(Jaccard)으로 후보 쌍만 고르고, 이웃 유사도는 Item-CF와 같은 log 가중 코사인을 후보 쌍에서만 계산. 학습 청취자가 없는 아티스트는 후보에서 제외
 
 ## Experiment commands / configurations
@@ -116,6 +117,10 @@ seed 0 validation NDCG@10(all) 최대 기준으로 고르고 나머지 seed에 �
 | MF | `{"n_factors": 256, "reg": 0.1, "neg_ratio": 12, "lr": 0.01, "epochs": 120}` | 1차(epochs 30): n_factors {16, 32, 64, 128} × reg {0.01, 0.05, 0.1} × neg_ratio {1, 3, 5} × lr {0.005, 0.01, 0.02}. 최적이 범위 끝이라 2차(lr 0.01): n_factors {128, 256} × reg {0.1, 0.2, 0.4} × neg_ratio {5, 8, 12}. epochs {20, 30, 50, 80, 120, 200}, epochs 120에서 reg {0.05, 0.1, 0.2} 재확인. 상위 조합 간 NDCG 차이(≤0.003)는 seed 하나의 변동 폭 수준 |
 | Item-CF | `{"n_neighbors": 2000}` | 1차: n_neighbors {5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 1000}. 최적이 범위 끝이라 2차: {1000, 1500, 2000, 3000, 5000, 10000, 20000}. k ≥ 5000은 결과가 같음(유사도가 0이 아닌 이웃이 5000개 미만이라 자르지 않음). k=2000과 전체 사용의 차이 0.0003, seed 간 표준편차 0.0022 수준. k가 커질수록 coverage가 줄고 평균 인기도가 오름 |
 | Item-CF + MinHash-LSH (`itemcf_lsh`) | `{"n_neighbors": 2000, "b": 200, "r": 1}` | n_neighbors는 Item-CF 확정값. b {10, 20, 50, 100, 200} × r {1, 2, 3, 5}, seed 0 validation. 선택 기준(실험 전 고정): 정확한 top-2000 이웃 recall ≥ 0.9 중 후보 쌍 최소 → (200, 1), 이웃 recall 0.940, 후보 711,115쌍(공통 청취자가 있는 쌍의 93.6%). LSH 해시 seed = 분할 seed |
+| RWR, 보정 없음 (`rwr_beta0_final`) | `{"restart": 0.9, "beta": 0.0, "max_iter": 200}` | restart {0.1, …, 0.9} × β {0, 0.25, 0.375, 0.5, 0.75, 1.0} (restart 0.1~0.5는 β 1.0 포함, 0.6~0.9는 β 0~0.75). β 0 중 NDCG 최대. H1(보정 전 쏠림) 측정용 |
+| RWR + 인기도 보정 (`rwr_final`) | `{"restart": 0.9, "beta": 0.375, "max_iter": 200}` | 같은 그리드에서 NDCG 최대(0.1468). restart 0.6~0.9의 NDCG 차이 ≤ 0.001로 seed 하나의 변동 폭 수준. restart → 1이면 결과가 3걸음(P3)으로 수렴해 0.9 위로는 넓히지 않음. β ≥ 0.75에서 정확도 급락 |
+| P3α (`p3_beta0_final`) | `{"alpha": 1.25, "beta": 0.0}` | α {0.5, 0.75, 1.0, 1.25} × β {0, 0.25, 0.375, 0.5, 0.75}. β 0 중 NDCG 최대 |
+| RP3β (`p3_final`) | `{"alpha": 0.75, "beta": 0.375}` | 같은 그리드에서 NDCG 최대(0.1476). α 1.0, β 0.25~0.375와 차이 ≤ 0.002 |
 
 ```bash
 python scripts/tune.py --method mf --tag _grid1 --grid '{"n_factors": [16, 32, 64, 128], "reg": [0.01, 0.05, 0.1], "neg_ratio": [1, 3, 5], "lr": [0.005, 0.01, 0.02]}'
@@ -128,6 +133,14 @@ python scripts/tune.py --method itemcf --tag _k2 --grid '{"n_neighbors": [1000, 
 python scripts/run_experiment.py --method itemcf --stage val --params '{"n_neighbors": 2000}' --tag _final
 python scripts/lsh_sweep.py --fixed '{"n_neighbors": 2000}' --b 10,20,50,100,200 --r 1,2,3,5
 python scripts/run_experiment.py --method itemcf_lsh --stage val --params '{"n_neighbors": 2000, "b": 200, "r": 1}' --tag _final
+python scripts/tune.py --method rwr --fixed '{"max_iter": 200}' --grid '{"restart": [0.1, 0.2, 0.3, 0.4, 0.5], "beta": [0.0, 0.25, 0.5, 0.75, 1.0]}'
+python scripts/tune.py --method rwr --tag _ext --fixed '{"max_iter": 200}' --grid '{"restart": [0.6, 0.7, 0.8, 0.9], "beta": [0.0, 0.25, 0.375, 0.5, 0.75]}'
+python scripts/tune.py --method rwr --tag _b375 --fixed '{"max_iter": 200}' --grid '{"restart": [0.1, 0.2, 0.3, 0.4, 0.5], "beta": [0.375]}'
+python scripts/tune.py --method p3 --grid '{"alpha": [0.5, 0.75, 1.0, 1.25], "beta": [0.0, 0.25, 0.375, 0.5, 0.75]}'
+python scripts/run_experiment.py --method rwr --stage val --params '{"restart": 0.9, "beta": 0.0, "max_iter": 200}' --tag _beta0_final
+python scripts/run_experiment.py --method rwr --stage val --params '{"restart": 0.9, "beta": 0.375, "max_iter": 200}' --tag _final
+python scripts/run_experiment.py --method p3 --stage val --params '{"alpha": 1.25, "beta": 0.0}' --tag _beta0_final
+python scripts/run_experiment.py --method p3 --stage val --params '{"alpha": 0.75, "beta": 0.375}' --tag _final
 ```
 
 ## Evaluation
@@ -141,20 +154,26 @@ python scripts/run_experiment.py --method itemcf_lsh --stage val --params '{"n_n
 
 ```bash
 # 방법 간 비교 표: 이름=결과 파일 이름(metrics_<이름>_<stage>.json). 없는 파일은 건너뜀
-python scripts/make_tables.py --stage val --runs Random=random Popularity=popularity MF=mf_final
+python scripts/make_tables.py --stage val --runs Random=random Popularity=popularity MF=mf_final ItemCF=itemcf_final RWR_beta0=rwr_beta0_final RWR=rwr_final P3alpha=p3_beta0_final RP3beta=p3_final
 
 # 방법 간 차이: seed마다 사용자 단위 paired bootstrap 95% CI. 모든 seed가 같은 방향일 때만 차이로 판정
-python scripts/bootstrap_table.py --stage test --runs Popularity=popularity MF=mf_final RWR=rwr_final --pairs MF:Popularity RWR:MF
+python scripts/bootstrap_table.py --stage test --runs Popularity=popularity MF=mf_final ItemCF=itemcf_final RWR_beta0=rwr_beta0_final RWR=rwr_final RP3beta=p3_final --pairs RWR_beta0:MF RWR_beta0:ItemCF RWR:RWR_beta0 RWR:RP3beta
 
 # 그림 3 (H3): lsh_sweep.py 결과 CSV로 그림
 python scripts/fig_lsh.py
 ```
+
+- 비교 쌍: `RWR_beta0:MF`·`RWR_beta0:ItemCF` = H1(보정 전 RWR이 더 쏠리나), `RWR:RWR_beta0` = H2(보정 효과), `RWR:RP3beta` = 같은 보정을 쓰는 3걸음 baseline 대비
 
 - 그림 생성 순서는 구현 완료 후 기재
 
 ## References and external code
 
 [1] I. Cantador, P. Brusilovsky, and T. Kuflik, "2nd Workshop on Information Heterogeneity and Fusion in Recommender Systems (HetRec 2011)," in *Proc. 5th ACM Conf. Recommender Systems (RecSys 2011)*, 2011. Dataset: https://grouplens.org/datasets/hetrec-2011/
+
+[2] M. Ferrari Dacrema, P. Cremonesi, and D. Jannach, "Are We Really Making Much Progress? A Worrying Analysis of Recent Neural Recommendation Approaches," in *Proc. 13th ACM Conf. Recommender Systems (RecSys 2019)*, 2019. doi:10.1145/3298689.3347058
+
+[3] F. Christoffel, B. Paudel, C. Newell, and A. Bernstein, "Blockbusters and Wallflowers: Accurate, Diverse, and Scalable Recommendations with Random Walks," in *Proc. 9th ACM Conf. Recommender Systems (RecSys 2015)*, 2015. doi:10.1145/2792838.2800180
 
 - 외부 code 재사용 시 원본 링크와 license를 여기에 기재
 
