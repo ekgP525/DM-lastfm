@@ -27,6 +27,7 @@ scripts/
   tune.py              seed 0 validation 그리드 탐색 → results/tune_*.csv
   make_tables.py       방법 간 비교 표(평균 ± 표준편차) → results/tables/compare_{val,test}.{md,csv}
   bootstrap_table.py   방법 간 차이의 seed별 paired bootstrap 95% CI → results/tables/bootstrap_*.{md,csv}
+  run_test_all.sh      최종 test 일괄 실행(확정값 × seed 0–4) + 비교·bootstrap 표, 실행 환경 → results/test_env.txt
   lsh_sweep.py         H3: MinHash-LSH (b, r) 탐색, 이웃 recall·후보 쌍 수·Recall@10 → results/lsh_sweep.csv
   fig_lsh.py           그림 3(H3) → results/figures/fig3_lsh.{pdf,png}
 src/lastfm_rec/
@@ -102,6 +103,7 @@ python scripts/run_experiment.py --method rwr --stage val --params '{"restart": 
 python scripts/tune.py --method mf --grid '{"n_factors": [16, 32, 64], "reg": [0.01, 0.05]}'
 
 # 최종 평가: train+val로 학습, test로 평가 (확정한 값으로 한 번)
+bash scripts/run_test_all.sh   # 아래 확정값으로 모든 방법을 한 환경에서 실행. 끊기면 다시 실행해 이어서 진행
 python scripts/run_experiment.py --method rwr --stage test --params '{"restart": 0.3, "beta": 0.5}'
 ```
 
