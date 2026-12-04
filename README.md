@@ -13,8 +13,8 @@ SCE331 Data Mining (2026-2) Group 10
 | 이름 | 학번 | 담당 |
 | --- | --- | --- |
 | 박채연 | 202422136 | Item-CF + MinHash-LSH |
-| 진주영 | 202422090 | MF (negative sampling) |
-| 이다혜 | 202422051 | RWR + 인기도 보정 β + G1~G3 |
+| 진주영 | 202422090 | RWR + 인기도 보정 β + G1~G3 |
+| 이다혜 | 202422051 | MF (negative sampling)|
 
 ## Repository layout
 
